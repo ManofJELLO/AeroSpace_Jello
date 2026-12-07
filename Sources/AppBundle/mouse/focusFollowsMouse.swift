@@ -66,7 +66,7 @@ import Common
     guard let token: RunSessionGuard = .isServerEnabled else { return nil }
     let settings = config.focusFollowsMouse
     if settings.disableKey.isHeld { return nil }
-    try checkCancellation()
+    try checkCancellation(.cancellable)
 
     // Work out the window from the model before touching the AX API. Hovering tiled windows needs no AX request at
     // all, and that is what lets focus keep up with a pointer that is still moving
@@ -83,7 +83,7 @@ import Common
 
     var window: Window? = nil
     for child in workspace.floatingWindowsContainer._mruChildren {
-        try checkCancellation()
+        try checkCancellation(.cancellable)
         guard let child = child as? Window else { continue }
         guard let rect = try await child.getAxRect(.cancellable) else { continue }
         if rect.contains(location) {
@@ -117,7 +117,7 @@ import Common
     // Ignores macOS menubar dropdown, but, unfortunately, it doesn't ignore non-native menu-like fake windows.
     // todo: It would be cool to somehow reuse isWindowHeuristic logic here
     if await isAxWindowUnderMouse(location) == false { return nil }
-    try checkCancellation()
+    try checkCancellation(.cancellable)
 
     try await runLightSession(.focusFollowsMouse, token) {
         _ = window.focusWindow()
@@ -138,5 +138,5 @@ private nonisolated func isAxWindowUnderMouse(_ location: Point) async -> Bool? 
         return nil
     }
     guard let element else { return nil }
-    return element.get(Ax.parentWindowRecursive) != nil || element.get(Ax.roleAttr) == kAXWindowRole
+    return element.getIndividual(Ax.parentWindowRecursive) != nil || element.getIndividual(Ax.roleAttr) == kAXWindowRole
 }

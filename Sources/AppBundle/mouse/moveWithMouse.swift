@@ -37,7 +37,7 @@ func movedObs(_: AXObserver, ax: AXUIElement, notif: CFString, _: UnsafeMutableR
         guard moveWithMouseWouldChangeLayout(window) else { return }
         moveWithMouseTask?.cancel()
         moveWithMouseTask = Task.startUnstructured {
-            try checkCancellation()
+            try checkCancellation(.cancellable)
             try await runLightSession(.ax(notif), token, scheduleCompleteRefresh: false) {
                 try await moveWithMouse(window)
             }

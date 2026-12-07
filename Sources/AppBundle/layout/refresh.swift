@@ -5,6 +5,8 @@ import Common
 private var activeRefreshTask: Task<(), any Error>? = nil
 @MainActor
 private var activeRefreshTaskGeneration = 0
+@MainActor
+private var lastRefreshTask: Task<(), any Error>? = nil
 
 @MainActor
 func scheduleCancellableCompleteRefreshSession(
@@ -14,19 +16,25 @@ func scheduleCancellableCompleteRefreshSession(
     activeRefreshTask?.cancel()
     activeRefreshTaskGeneration += 1
     let generation = activeRefreshTaskGeneration
-    activeRefreshTask = Task.startUnstructured { @MainActor in
+    // Wait for the previous (possibly cancelled) refresh to actually stop, so that heavy sessions never interleave.
+    // Tracked separately from activeRefreshTask, which light sessions clear to record that nothing is owed anymore
+    let prev = lastRefreshTask
+    let task = Task.startUnstructured { @MainActor in
         // Cleared on the way out, so that a non-nil activeRefreshTask means a refresh is still owed rather than
         // that one ran at some point. Without this every light session sees a stale finished task, believes it
         // cancelled pending work, and schedules a complete refresh -- on every pointer move. The generation check
         // stops a task that is finishing from dropping a newer one's reference
         defer { if activeRefreshTaskGeneration == generation { activeRefreshTask = nil } }
-        try checkCancellation()
+        _ = await prev?.result
+        try checkCancellation(.cancellable)
         await runHeavyCompleteRefreshSession(
             event,
             assumeCancellable: true,
             optimisticallyPreLayoutWorkspaces: optimisticallyPreLayoutWorkspaces,
         )
     }
+    activeRefreshTask = task
+    lastRefreshTask = task
 }
 
 /// The process AeroSpace itself just brought to the front, and the deadline for the activation notification it will

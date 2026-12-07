@@ -15,19 +15,24 @@ struct JoinWithCommand: Command {
             return .fail(io.err("No windows in the specified direction"))
         }
         guard let parent = joinWithTarget.parent as? TilingContainer else { return .fail(io.err(bugPrompt())) }
-        let prevBinding = joinWithTarget.unbindFromParent()
-        let newParent = TilingContainer(
-            parent: parent,
-            adaptiveWeight: prevBinding.adaptiveWeight,
-            // Perpendicular to the axis the parent orders its children along, so the two joined windows split the slot
-            parent.weightOrientation.opposite,
-            .tiles,
-            index: prevBinding.index,
-        )
-        currentWindow.unbindFromParent()
+        switch joinWithTarget.tilingTreeNodeCasesOrDie().resolvedThroughMustBeFlattenedRecursive() {
+            case .tilingContainer(let container):
+                return deepMoveIn(window: currentWindow, into: container, moveDirection: direction, io)
+            case .window:
+                let prevBinding = joinWithTarget.unbindFromParent()
+                let newParent = TilingContainer(
+                    parent: parent,
+                    adaptiveWeight: prevBinding.adaptiveWeight,
+                    // Perpendicular to the axis the parent orders its children along, so the two joined windows split the slot
+                    parent.weightOrientation.opposite,
+                    .tiles,
+                    index: prevBinding.index,
+                )
+                currentWindow.unbindFromParent()
 
-        joinWithTarget.bind(to: newParent, adaptiveWeight: WEIGHT_AUTO, index: 0)
-        currentWindow.bind(to: newParent, adaptiveWeight: WEIGHT_AUTO, index: direction.isPositive ? 0 : INDEX_BIND_LAST)
-        return .succ
+                joinWithTarget.bind(to: newParent, adaptiveWeight: WEIGHT_AUTO, index: 0)
+                currentWindow.bind(to: newParent, adaptiveWeight: WEIGHT_AUTO, index: direction.isPositive ? 0 : INDEX_BIND_LAST)
+                return .succ
+        }
     }
 }

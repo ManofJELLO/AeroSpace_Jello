@@ -180,6 +180,7 @@ rm -rf .release && mkdir -p .release
         MARKETING_VERSION="$build_version" \
         AEROSPACE_CODE_SIGN_IDENTITY="$codesign_identity" \
         AEROSPACE_BUILD_INFO_LDFLAGS="-sectcreate __TEXT __aero_build $build_info_file" \
+        MACOSX_DEPLOYMENT_TARGET="${MACOS_MIN_DEPLOYMENT_TARGET}.0" \
         CODE_SIGN_STYLE=Manual \
         DEVELOPMENT_TEAM="" \
         > ../.release/xcodebuild.log 2>&1 \

@@ -20,7 +20,7 @@ func resizedObs(_: AXObserver, ax: AXUIElement, notif: CFString, _: UnsafeMutabl
         }
         resizeWithMouseTask?.cancel()
         resizeWithMouseTask = Task.startUnstructured {
-            try checkCancellation()
+            try checkCancellation(.cancellable)
             try await runLightSession(.ax(notif), token, scheduleCompleteRefresh: false) {
                 try await resizeWithMouse(window)
             }
@@ -43,8 +43,8 @@ func clearMouseManipulationState() {
     }
 }
 
-private let adaptiveWeightBeforeResizeWithMouseKey = TreeNodeUserDataKey<CGFloat>(key: "adaptiveWeightBeforeResizeWithMouseKey")
-private let masterFractionBeforeResizeWithMouseKey = TreeNodeUserDataKey<CGFloat>(key: "masterFractionBeforeResizeWithMouseKey")
+private let adaptiveWeightBeforeResizeWithMouseKey = TreeNodeLocal<CGFloat>()
+private let masterFractionBeforeResizeWithMouseKey = TreeNodeLocal<CGFloat>()
 
 @MainActor
 private func resizeWithMouse(_ window: Window) async throws { // todo cover with tests
