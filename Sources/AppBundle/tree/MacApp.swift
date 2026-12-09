@@ -661,6 +661,6 @@ private func disableAnimations<T>(app: AXUIElement, _ job: RunLoopJob, _ body: (
 
 extension AXUIElement {
     fileprivate func currentAxFrame() -> AxFrame {
-        AxFrame(topLeft: getIndividual(Ax.topLeftCornerAttr), size: getIndividual(Ax.sizeAttr))
+        AxFrame(topLeft: getIndividual(Ax.topLeftCornerAttr).valueOrNil, size: getIndividual(Ax.sizeAttr).valueOrNil)
     }
 }
