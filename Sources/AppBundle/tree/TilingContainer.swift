@@ -190,7 +190,9 @@ extension TilingContainer {
         } else {
             inhabited
         }
-        let siblings = pool.isEmpty ? inhabited : pool
+        // Fall back to tombstones when nothing is inhabited (e.g. a window exiting native fullscreen while its
+        // siblings still live on an inactive Space), so the window doesn't come back with a tiny weight
+        let siblings: [TreeNode] = !pool.isEmpty ? pool : !inhabited.isEmpty ? inhabited : children
         return CGFloat(siblings.sumOfDouble { $0.getWeight(weightOrientation) }).div(siblings.count) ?? 1
     }
 

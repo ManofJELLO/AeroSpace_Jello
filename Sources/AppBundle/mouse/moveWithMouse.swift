@@ -5,12 +5,12 @@ import Common
 private var moveWithMouseTask: Task<(), any Error>? = nil
 
 func movedObs(_: AXObserver, ax: AXUIElement, notif: CFString, _: UnsafeMutableRawPointer?) {
-    let nativeWindowId = ax.containingNativeWindowId()
+    let nativeWindowId = ax.containingNativeWindowId().valueOrNil
     let notif = notif as String
-    let pid = ax.pid
+    let pid = axTaskLocalAppThreadToken.orDie().pid
     Task.startUnstructured { @MainActor in
         guard let token: RunSessionGuard = .isServerEnabled else { return }
-        guard let nativeWindowId, let pid, let window = Window.get(byNativeId: nativeWindowId, pid: pid) else {
+        guard let nativeWindowId, let window = Window.get(byNativeId: nativeWindowId, pid: pid) else {
             scheduleCancellableCompleteRefreshSession(.ax(notif))
             return
         }
@@ -55,10 +55,15 @@ private func moveWithMouse(_ window: Window) async throws { // todo cover with t
         case .macosFullscreenWindowsContainer, .macosMinimizedWindowsContainer, .macosPopupWindowsContainer, .macosHiddenAppsWindowsContainer:
             return // Unconventional windows can't be moved with mouse
         case .tilingContainer:
-            if currentlyManipulatedWithMouseWindowId == window.windowId {
-                previewTilingDrag(window, cursor: mouseLocation)
-            } else {
-                beginTilingDrag(window)
+            noAwait {
+                // The mouse was released while runLightSession was awaiting. The drag is already finished, and
+                // marking the window as manipulated again would leave it out of the layout until the next mouse-up
+                guard isLeftMouseButtonDown else { return }
+                if currentlyManipulatedWithMouseWindowId == window.windowId {
+                    previewTilingDrag(window, cursor: mouseLocation)
+                } else {
+                    beginTilingDrag(window)
+                }
             }
         case nil: return
     }

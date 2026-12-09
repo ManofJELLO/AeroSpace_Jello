@@ -6,12 +6,11 @@ private var resizeWithMouseTask: Task<(), any Error>? = nil
 
 func resizedObs(_: AXObserver, ax: AXUIElement, notif: CFString, _: UnsafeMutableRawPointer?) {
     let notif = notif as String
-    let nativeWindowId = ax.containingNativeWindowId()
-    let pid = ax.pid
+    let nativeWindowId = ax.containingNativeWindowId().valueOrNil
+    let pid = axTaskLocalAppThreadToken.orDie().pid
     Task.startUnstructured { @MainActor in
         guard let token: RunSessionGuard = .isServerEnabled else { return }
         guard let nativeWindowId,
-              let pid,
               let window = Window.get(byNativeId: nativeWindowId, pid: pid),
               try await isManipulatedWithMouse(window)
         else {
@@ -57,23 +56,26 @@ private func resizeWithMouse(_ window: Window) async throws { // todo cover with
             return // Nothing to do for floating, or unconventional windows
         case .tilingContainer:
             guard let rect = try await window.getAxRect(.cancellable) else { return }
-            guard let lastAppliedLayoutRect = window.lastAppliedLayoutPhysicalRect else { return }
-            let table: [(CardinalDirection, CGFloat)] = [
-                (.left,  lastAppliedLayoutRect.minX - rect.minX), // Horizontal, to the left of the window
-                (.down,  rect.maxY - lastAppliedLayoutRect.maxY), // Vertical, to the down of the window
-                (.up,    lastAppliedLayoutRect.minY - rect.minY), // Vertical, to the up of the window
-                (.right, rect.maxX - lastAppliedLayoutRect.maxX), // Horizontal, to the right of the window
-            ]
-            for (direction, diff) in table {
-                // 5 pixels should be enough to fight with accumulated floating precision error
-                guard abs(diff) > 5, let (parent, node) = window.closestResizableParent(inDirection: direction) else { continue }
-                switch parent.layout {
-                    case .tiles: resizeTilesWithMouse(window, parent: parent, node: node, direction: direction, diff: diff)
-                    case .master: resizeMasterWithMouse(window, parent: parent, node: node, direction: direction, diff: diff)
-                    case .accordion: break // closestResizableParent never returns accordion containers
+            noAwait {
+                guard isLeftMouseButtonDown else { return } // The mouse was released while we were awaiting. The drag is already finished
+                guard let lastAppliedLayoutRect = window.lastAppliedLayoutPhysicalRect else { return }
+                let table: [(CardinalDirection, CGFloat)] = [
+                    (.left,  lastAppliedLayoutRect.minX - rect.minX), // Horizontal, to the left of the window
+                    (.down,  rect.maxY - lastAppliedLayoutRect.maxY), // Vertical, to the down of the window
+                    (.up,    lastAppliedLayoutRect.minY - rect.minY), // Vertical, to the up of the window
+                    (.right, rect.maxX - lastAppliedLayoutRect.maxX), // Horizontal, to the right of the window
+                ]
+                for (direction, diff) in table {
+                    // 5 pixels should be enough to fight with accumulated floating precision error
+                    guard abs(diff) > 5, let (parent, node) = window.closestResizableParent(inDirection: direction) else { continue }
+                    switch parent.layout {
+                        case .tiles: resizeTilesWithMouse(window, parent: parent, node: node, direction: direction, diff: diff)
+                        case .master: resizeMasterWithMouse(window, parent: parent, node: node, direction: direction, diff: diff)
+                        case .accordion: break // closestResizableParent never returns accordion containers
+                    }
                 }
+                currentlyManipulatedWithMouseWindowId = window.windowId
             }
-            currentlyManipulatedWithMouseWindowId = window.windowId
     }
 }
 
