@@ -983,7 +983,7 @@ private func masterWorkspace(
 private func newTilingWindow(id: OpaqueWindowId, on workspace: Workspace) async throws {
     // relayoutWindow unbinds the window first, so the initial parent doesn't influence where it lands
     let window = TestWindow.new(id: id, parent: workspace.rootTilingContainer)
-    try await window.relayoutWindow(on: workspace, .nonCancellable, forceTile: true)
+    _ = try await window.relayoutWindow(on: workspace, .nonCancellable, forceTile: true)
 }
 
 @MainActor

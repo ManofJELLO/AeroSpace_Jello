@@ -119,7 +119,7 @@ func restoreSavedLayout() async throws -> Bool {
 @MainActor
 func tileWindowsTheSnapshotDidNotClaim(_ candidates: [Window], on workspace: Workspace) async throws {
     for orphan in candidates - workspace.rootTilingContainer.allLeafWindowsRecursive {
-        try await orphan.relayoutWindow(on: workspace, .cancellable, forceTile: true)
+        _ = try await orphan.relayoutWindow(on: workspace, .cancellable, forceTile: true)
     }
 }
 

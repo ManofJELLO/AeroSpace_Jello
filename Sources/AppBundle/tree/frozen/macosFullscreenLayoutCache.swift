@@ -89,7 +89,7 @@ func restoreMacosFullscreenLayout(window: Window, workspace: Workspace, _ cm: Ca
 
     // Windows that appeared while the app was fullscreen aren't in the snapshot. Tile them rather than drop them.
     for orphan in potentialOrphans - workspace.rootTilingContainer.allLeafWindowsRecursive {
-        try await orphan.relayoutWindow(on: workspace, cm, forceTile: true)
+        _ = try await orphan.relayoutWindow(on: workspace, cm, forceTile: true)
     }
 
     // `restoreTreeRecursive` rebuilds every container from scratch, so every container's MRU stack starts empty and
