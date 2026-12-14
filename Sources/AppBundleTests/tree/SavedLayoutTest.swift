@@ -87,4 +87,47 @@ struct SavedLayoutTest {
         assertEquals(shape(.container(decoded)), shape(.container(frozen)))
         assertEquals(shape(.container(decoded)), "(1 (2 3))")
     }
+
+    @Test func testASnapshotFromBeforeMruOrderWasSavedStillDecodes() throws {
+        let root = Workspace.get(byName: name).rootTilingContainer
+        TestWindow.new(id: 1, parent: root)
+        TilingContainer(parent: root, adaptiveWeight: 1, .v, .tiles, index: INDEX_BIND_LAST).apply {
+            TestWindow.new(id: 2, parent: $0)
+        }
+        // Strip the key everywhere, to get what an older build left behind for the first launch after an upgrade
+        func strip(_ json: Any) -> Any {
+            if var dict = json as? [String: Any] {
+                dict["childIndicesInMruOrder"] = nil
+                return dict.mapValues(strip)
+            }
+            if let array = json as? [Any] { return array.map(strip) }
+            return json
+        }
+        let current = try JSONSerialization.jsonObject(with: JSONEncoder().encode(FrozenContainer(root)))
+        let old = try JSONSerialization.data(withJSONObject: strip(current))
+        #expect(!String(decoding: old, as: UTF8.self).contains("childIndicesInMruOrder"))
+
+        let decoded = try JSONDecoder().decode(FrozenContainer.self, from: old)
+        assertEquals(decoded.children.count, 2)
+        assertEquals(decoded.childIndicesInMruOrder, [])
+    }
+
+    @Test func testMruOrderSurvivesDroppingAWindowFromTheSnapshot() {
+        let workspace = Workspace.get(byName: name)
+        let root = workspace.rootTilingContainer
+        let window1 = TestWindow.new(id: 1, parent: root)
+        let window2 = TestWindow.new(id: 2, parent: root)
+        let window3 = TestWindow.new(id: 3, parent: root)
+        window3.markAsMostRecentChild()
+        window2.markAsMostRecentChild()
+
+        let snapshot = FrozenContainer(root).mapWindowIds { $0 == window1.windowId ? nil : $0 }
+        let prevRoot = workspace.rootTilingContainer
+        restoreTreeRecursive(frozenContainer: snapshot, parent: workspace, index: INDEX_BIND_LAST, skipUnrestorableWindows: true)
+        prevRoot.unbindFromParent()
+
+        assertEquals(workspace.rootTilingContainer.children.map { ($0 as? Window)?.windowId }, [window2.windowId, window3.windowId])
+        #expect(workspace.rootTilingContainer.mostRecentChild === window2)
+    }
+
 }

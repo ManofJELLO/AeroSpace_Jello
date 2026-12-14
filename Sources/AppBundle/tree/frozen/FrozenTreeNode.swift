@@ -37,8 +37,16 @@ struct FrozenContainer: Codable, Sendable {
         master = container.master
     }
 
-    private init(children: [FrozenTreeNode], layout: Layout, orientation: Orientation, weight: CGFloat, master: MasterState) {
+    private init(
+        children: [FrozenTreeNode],
+        childIndicesInMruOrder: [Int],
+        layout: Layout,
+        orientation: Orientation,
+        weight: CGFloat,
+        master: MasterState,
+    ) {
         self.children = children
+        self.childIndicesInMruOrder = childIndicesInMruOrder
         self.layout = layout
         self.orientation = orientation
         self.weight = weight
@@ -47,18 +55,43 @@ struct FrozenContainer: Codable, Sendable {
 
     /// Rewrites every window id with `transform`, dropping the windows it returns `nil` for
     func mapWindowIds(_ transform: (OpaqueWindowId) -> OpaqueWindowId?) -> FrozenContainer {
-        FrozenContainer(
-            children: children.compactMap {
-                switch $0 {
-                    case .window(let w): transform(w.id).map { .window(FrozenWindow(id: $0, weight: w.weight)) }
-                    case .container(let c): .container(c.mapWindowIds(transform))
-                }
-            },
+        var newChildren: [FrozenTreeNode] = []
+        // Dropping a window shifts every later sibling down, so the MRU indices have to follow
+        var newIndexOf: [Int: Int] = [:]
+        for (oldIndex, child) in children.enumerated() {
+            let mapped: FrozenTreeNode? = switch child {
+                case .window(let w): transform(w.id).map { .window(FrozenWindow(id: $0, weight: w.weight)) }
+                case .container(let c): .container(c.mapWindowIds(transform))
+            }
+            guard let mapped else { continue }
+            newIndexOf[oldIndex] = newChildren.count
+            newChildren.append(mapped)
+        }
+        return FrozenContainer(
+            children: newChildren,
+            childIndicesInMruOrder: childIndicesInMruOrder.compactMap { newIndexOf[$0] },
             layout: layout,
             orientation: orientation,
             weight: weight,
             master: master,
         )
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case children, childIndicesInMruOrder, layout, orientation, weight, master
+    }
+
+    /// ``SavedLayout`` is written by one build and read by the next, and builds before `childIndicesInMruOrder`
+    /// existed didn't write it. Requiring it would fail the whole decode on the first launch after an upgrade, and
+    /// lose the layout that the restore is there to keep
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        children = try c.decode([FrozenTreeNode].self, forKey: .children)
+        childIndicesInMruOrder = try c.decodeIfPresent([Int].self, forKey: .childIndicesInMruOrder) ?? []
+        layout = try c.decode(Layout.self, forKey: .layout)
+        orientation = try c.decode(Orientation.self, forKey: .orientation)
+        weight = try c.decode(CGFloat.self, forKey: .weight)
+        master = try c.decode(MasterState.self, forKey: .master)
     }
 }
 
