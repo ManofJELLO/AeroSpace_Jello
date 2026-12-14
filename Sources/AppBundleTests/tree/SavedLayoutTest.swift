@@ -130,4 +130,22 @@ struct SavedLayoutTest {
         #expect(workspace.rootTilingContainer.mostRecentChild === window2)
     }
 
+    @Test func testMruOrderSurvivesSkippingAWindowThatIsGone() {
+        let workspace = Workspace.get(byName: name)
+        let root = workspace.rootTilingContainer
+        let window1 = TestWindow.new(id: 1, parent: root)
+        let window2 = TestWindow.new(id: 2, parent: root)
+        let window3 = TestWindow.new(id: 3, parent: root)
+        window3.markAsMostRecentChild()
+        window2.markAsMostRecentChild()
+
+        let snapshot = FrozenContainer(root)
+        window1.unbindFromParent()
+        let prevRoot = workspace.rootTilingContainer
+        restoreTreeRecursive(frozenContainer: snapshot, parent: workspace, index: INDEX_BIND_LAST, skipUnrestorableWindows: true)
+        prevRoot.unbindFromParent()
+
+        assertEquals(workspace.rootTilingContainer.children.map { ($0 as? Window)?.windowId }, [window2.windowId, window3.windowId])
+        #expect(workspace.rootTilingContainer.mostRecentChild === window2)
+    }
 }

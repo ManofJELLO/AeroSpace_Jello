@@ -116,14 +116,17 @@ func restoreTreeRecursive(
         index: index,
         master: frozenContainer.master,
     )
+    // Index in `frozenContainer.children` -> index in `container.children`. The two diverge once
+    // `skipUnrestorableWindows` skips a window
+    var restoredIndexOf: [Int: Int] = [:]
     defer {
         for index in frozenContainer.childIndicesInMruOrder.reversed() {
-            container.children.getOrNil(atIndex: index)?.markAsMostRecentChild()
+            restoredIndexOf[index].flatMap { container.children.getOrNil(atIndex: $0) }?.markAsMostRecentChild()
         }
     }
 
     var childIndex = 0
-    for child in frozenContainer.children {
+    for (frozenIndex, child) in frozenContainer.children.enumerated() {
         switch child {
             case .window(let w):
                 guard let window = MacWindow.get(byId: w.id), !skipUnrestorableWindows || window.layoutReason == .standard else {
@@ -132,7 +135,10 @@ func restoreTreeRecursive(
                     return false
                 }
                 window.bind(to: container, adaptiveWeight: w.weight, index: childIndex)
+                restoredIndexOf[frozenIndex] = childIndex
             case .container(let c):
+                // Bound by the call below even if it gives up partway
+                restoredIndexOf[frozenIndex] = childIndex
                 // There is no reason to continue
                 if !restoreTreeRecursive(
                     frozenContainer: c,
