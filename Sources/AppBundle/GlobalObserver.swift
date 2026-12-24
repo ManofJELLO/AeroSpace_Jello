@@ -63,6 +63,8 @@ enum GlobalObserver {
         nc.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main, using: onNotif)
         nc.addObserver(forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main, using: onNotif)
 
+        initFocusFollowsMouseMenuObserver()
+
         NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDown) { @MainActor event in
             lastMouseDown = event.locationInWindow.asMyPoint.withYAxisFlipped
         }

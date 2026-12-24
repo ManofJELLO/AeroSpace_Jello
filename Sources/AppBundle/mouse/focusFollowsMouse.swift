@@ -10,12 +10,35 @@ import Common
 /// pointer has been inside one window's region, not how long it has been holding still
 @MainActor private var hoveredSince: (windowId: OpaqueWindowId, since: ContinuousClock.Instant)? = nil
 
+/// Whether one of AeroSpace's own menus (in practice, the tray menu) is open
+@MainActor private var isOwnMenuOpen = false
+
+/// Takes the mouse monitor down for as long as one of AeroSpace's own menus is open.
+///
+/// The monitor is served by the same main thread run loop that tracks the menu, and having it installed makes the
+/// menu's highlight visibly lag behind the pointer. Ignoring the events inside the handler is not known to be enough,
+/// so the monitor is removed altogether. Nothing is lost: focus has no business moving while the menu is open
+@MainActor func initFocusFollowsMouseMenuObserver() {
+    func observe(_ name: Notification.Name, isOpen: Bool) {
+        // 'queue: nil' delivers synchronously on the posting thread, which for menu tracking is the main one
+        NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { _ in
+            MainActor.assumeIsolated {
+                isOwnMenuOpen = isOpen
+                syncFocusFollowsMouse(config)
+            }
+        }
+    }
+    observe(NSMenu.didBeginTrackingNotification, isOpen: true)
+    observe(NSMenu.didEndTrackingNotification, isOpen: false)
+}
+
 @MainActor func syncFocusFollowsMouse(_ config: Config) {
-    if config.focusFollowsMouse.enabled == (focusFollowsMouseMonitor != nil) {
+    let shouldMonitor = config.focusFollowsMouse.enabled && !isOwnMenuOpen
+    if shouldMonitor == (focusFollowsMouseMonitor != nil) {
         return
     }
 
-    if !config.focusFollowsMouse.enabled {
+    if !shouldMonitor {
         NSEvent.removeMonitor(focusFollowsMouseMonitor.orDie())
         focusFollowsMouseMonitor = nil
         focusFollowsTask?.cancel()
